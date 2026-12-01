@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
+<title>Sarpa</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one centred column. Scoreboard on top, square canvas board with a state overlay, button row, then a thumb D-pad on touch screens. */
+:root {
+  --bg: #E9EFE2;
+  --panel: #F6F9F1;
+  --fg: #1B2A22;
+  --muted: #55685C;
+  --line: #BFCFB0;
+  --tile-a: #D5E3C6;
+  --tile-b: #CBDBBA;
+  --snake: #1F6B50;
+  --snake-head: #14513C;
+  --food: #D8452B;
+  --leaf: #3C8A55;
+  --accent: #1F6B50;
+  --on-accent: #F6F9F1;
+  --shade: rgba(233, 239, 226, 0.88);
+  --font-body: "Noto Sans Sinhala", "Inter", system-ui, sans-serif;
+  --font-num: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0F1614;
+    --panel: #17211E;
+    --fg: #E3EDE6;
+    --muted: #93AA9E;
+    --line: #263833;
+    --tile-a: #1B2925;
+    --tile-b: #17231F;
+    --snake: #6FD3A8;
+    --snake-head: #9BE8C6;
+    --food: #FF7A5C;
+    --leaf: #5FBF7F;
+    --accent: #6FD3A8;
+    --on-accent: #0F1614;
+    --shade: rgba(15, 22, 20, 0.86);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0F1614;
+  --panel: #17211E;
+  --fg: #E3EDE6;
+  --muted: #93AA9E;
+  --line: #263833;
+  --tile-a: #1B2925;
+  --tile-b: #17231F;
+  --snake: #6FD3A8;
+  --snake-head: #9BE8C6;
+  --food: #FF7A5C;
+  --leaf: #5FBF7F;
+  --accent: #6FD3A8;
+  --on-accent: #0F1614;
+  --shade: rgba(15, 22, 20, 0.86);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  padding-block: 20px 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-tap-highlight-color: transparent;
+}
+.app {
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  line-height: 1.1;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.stats { display: flex; gap: 8px; }
+.stat {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 14px;
+  min-width: 84px;
+}
+.stat .k {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.stat .v {
+  display: block;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.board-wrap {
+  position: relative;
+  width: min(100%, 520px, max(240px, calc(100svh - 300px)));
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--tile-a);
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  background: var(--shade);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.overlay[hidden] { display: none; }
+.overlay h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  text-wrap: balance;
+}
+.overlay p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  max-width: 30ch;
+}
+.overlay .big {
+  font-family: var(--font-num);
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 700;
+  padding: 10px 24px;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.hint {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  grid-template-rows: repeat(2, 64px);
+  gap: 8px;
+  justify-content: center;
+  margin-top: 2px;
+}
+.dpad button {
+  min-height: 0;
+  padding: 0;
+  font-size: 1.4rem;
+  touch-action: manipulation;
+}
+.dpad .up { grid-column: 2; grid-row: 1; }
+.dpad .left { grid-column: 1; grid-row: 2; }
+.dpad .down { grid-column: 2; grid-row: 2; }
+.dpad .right { grid-column: 3; grid-row: 2; }
+@media (hover: hover) and (pointer: fine) {
+  .dpad { display: none; }
+}
+</style>
+
+<main class="app">
+  <header>
+    <div>
+      <h1>සර්පයා</h1>
+      <p class="sub">ඇපල් කාලා දිගු වෙන්න. බිත්තියට හෝ ඔබටම හැපෙන්න එපා.</p>
+    </div>
+    <div class="stats" aria-live="polite">
+      <div class="stat"><span class="k">ලකුණු</span><span class="v" id="score">0</span></div>
+      <div class="stat"><span class="k">ඉහළම</span><span class="v" id="best">0</span></div>
+    </div>
+  </header>
+
+  <div class="board-wrap" id="wrap">
+    <canvas id="board" aria-label="Snake game board"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">සර්පයා ගේම්</h2>
+      <div class="big" id="ovBig" hidden></div>
+      <p id="ovText">ඊතල යතුරු, W A S D හෝ ඇඟිල්ලෙන් ස්වයිප් කරන්න.</p>
+      <button class="primary" id="ovBtn" type="button">ආරම්භ කරන්න</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button type="button" id="pauseBtn">විරාමය</button>
+    <button type="button" id="wallBtn">බිත්ති: ඇත</button>
+    <button type="button" id="soundBtn">ශබ්දය: ඇත</button>
+  </div>
+
+  <div class="dpad" aria-label="Direction buttons">
+    <button type="button" class="up" data-d="up" aria-label="Up">▲</button>
+    <button type="button" class="left" data-d="left" aria-label="Left">◀</button>
+    <button type="button" class="down" data-d="down" aria-label="Down">▼</button>
+    <button type="button" class="right" data-d="right" aria-label="Right">▶</button>
+  </div>
+
+  <p class="hint">Space: විරාමය · R: නැවත ආරම්භය · බිත්ති නැතිනම් සර්පයා අනෙක් පැත්තෙන් එළියට එයි</p>
+</main>
+
+<script>
+(function () {
+  var N = 20;
+  var cv = document.getElementById('board');
+  var ctx = cv.getContext('2d');
+  var wrap = document.getElementById('wrap');
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ovTitle');
+  var ovBig = document.getElementById('ovBig');
+  var ovText = document.getElementById('ovText');
+  var ovBtn = document.getElementById('ovBtn');
+  var pauseBtn = document.getElementById('pauseBtn');
+  var wallBtn = document.getElementById('wallBtn');
+  var soundBtn = document.getElementById('soundBtn');
+  var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
+
+  var colors = {};
+  var cell = 20;
+  var dirty = true;
+
+  var snake, dir, queue, food, score, best, state, won;
+  var walls = true;
+  var soundOn = true;
+  var lastTime = 0;
+  var acc = 0;
+
+  function readColors() {
+    var s = getComputedStyle(document.documentElement);
+    ['tile-a', 'tile-b', 'snake', 'snake-head', 'food', 'leaf', 'on-accent'].forEach(function (k) {
+      colors[k] = s.getPropertyValue('--' + k).trim();
+    });
+    dirty = true;
+  }
+  readColors();
+  try {
+    new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+  } catch (e) {}
+
+  function bestKey() { return 'sarpa-best-' + (walls ? 'walls' : 'wrap'); }
+  function loadBest() {
+    try { return parseInt(localStorage.getItem(bestKey()), 10) || 0; } catch (e) { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem(bestKey(), String(v)); } catch (e) {}
+  }
+
+  function fit() {
+    var r = wrap.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    var s = Math.max(40, Math.floor(r.width * dpr));
+    cv.width = s;
+    cv.height = s;
+    cell = s / N;
+    dirty = true;
+  }
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap);
+  window.addEventListener('resize', fit);
+
+  function placeFood() {
+    var free = [];
+    var taken = {};
+    snake.forEach(function (s) { taken[s.x + ',' + s.y] = true; });
+    for (var y = 0; y < N; y++) {
+      for (var x = 0; x < N; x++) {
+        if (!taken[x + ',' + y]) free.push({ x: x, y: y });
+      }
+    }
+    if (!free.length) return false;
+    food = free[Math.floor(Math.random() * free.length)];
+    return true;
+  }
+
+  function reset() {
+    var m = Math.floor(N / 2);
+    snake = [{ x: m, y: m }, { x: m - 1, y: m }, { x: m - 2, y: m }];
+    dir = { x: 1, y: 0 };
+    queue = [];
+    score = 0;
+    won = false;
+    state = 'ready';
+    best = loadBest();
+    placeFood();
+    scoreEl.textContent = '0';
+    bestEl.textContent = String(best);
+    showOverlay('ready');
+    dirty = true;
+  }
+
+  function showOverlay(kind) {
+    overlay.hidden = false;
+    ovBig.hidden = true;
+    if (kind === 'ready') {
+      ovTitle.textContent = 'සර්පයා ගේම්';
+      ovText.textContent = 'ඊතල යතුරු, W A S D හෝ ඇඟිල්ලෙන් ස්වයිප් කරන්න.';
+      ovBtn.textContent = 'ආරම්භ කරන්න';
+    } else if (kind === 'paused') {
+      ovTitle.textContent = 'විරාමයි';
+      ovText.textContent = 'ඉදිරියට යාමට බොත්තම එබන්න.';
+      ovBtn.textContent = 'ඉදිරියට';
+    } else {
+      ovTitle.textContent = won ? 'ජයග්‍රහණය!' : 'ගේම් අවසන්';
+      ovBig.hidden = false;
+      ovBig.textContent = String(score);
+      ovText.textContent = (score > 0 && score >= best) ? 'නව ඉහළම ලකුණු!' : 'ඉහළම ලකුණු: ' + best;
+      ovBtn.textContent = 'නැවත ක්‍රීඩා කරන්න';
+    }
+  }
+
+  function start() {
+    initAudio();
+    state = 'running';
+    overlay.hidden = true;
+    lastTime = performance.now();
+    acc = 0;
+  }
+  function pause() {
+    if (state !== 'running') return;
+    state = 'paused';
+    showOverlay('paused');
+  }
+  function resume() {
+    if (state !== 'paused') return;
+    initAudio();
+    state = 'running';
+    overlay.hidden = true;
+    lastTime = performance.now();
+    acc = 0;
+  }
+  function gameOver() {
+    state = 'over';
+    if (score > best) { best = score; saveBest(best); bestEl.textContent = String(best); }
+    tone(160, 0.25, 'sawtooth');
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {}
+    showOverlay('over');
+    dirty = true;
+  }
+
+  function interval() {
+    return Math.max(70, 150 - Math.floor(score / 3) * 6);
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    var hx = snake[0].x + dir.x;
+    var hy = snake[0].y + dir.y;
+    if (walls) {
+      if (hx < 0 || hy < 0 || hx >= N || hy >= N) { gameOver(); return; }
+    } else {
+      hx = (hx + N) % N;
+      hy = (hy + N) % N;
+    }
+    var eating = hx === food.x && hy === food.y;
+    var body = eating ? snake : snake.slice(0, -1);
+    for (var i = 0; i < body.length; i++) {
+      if (body[i].x === hx && body[i].y === hy) { gameOver(); return; }
+    }
+    snake.unshift({ x: hx, y: hy });
+    if (eating) {
+      score += 1;
+      scoreEl.textContent = String(score);
+      if (score > best) { bestEl.textContent = String(score); }
+      tone(620, 0.08, 'square');
+      if (!placeFood()) { won = true; gameOver(); return; }
+    } else {
+      snake.pop();
+    }
+    dirty = true;
+  }
+
+  function turn(dx, dy) {
+    if (state === 'over') return;
+    if (state === 'paused') return;
+    var last = queue.length ? queue[queue.length - 1] : dir;
+    if (dx === -last.x && dy === -last.y) return;
+    if (dx !== last.x || dy !== last.y) {
+      if (queue.length < 2) queue.push({ x: dx, y: dy });
+    }
+    if (state === 'ready') start();
+  }
+
+  /* Sound */
+  var actx = null;
+  function initAudio() {
+    if (!soundOn) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) { actx = null; }
+  }
+  function tone(freq, dur, type) {
+    if (!soundOn || !actx) return;
+    try {
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = type || 'square';
+      o.frequency.value = freq;
+      g.gain.value = 0.04;
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+      o.connect(g);
+      g.connect(actx.destination);
+      o.start();
+      o.stop(actx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  /* Drawing */
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) { ctx.roundRect(x, y, w, h, r); }
+    else { ctx.rect(x, y, w, h); }
+    ctx.fill();
+  }
+
+  function draw() {
+    var c = cell;
+    var x, y;
+    for (y = 0; y < N; y++) {
+      for (x = 0; x < N; x++) {
+        ctx.fillStyle = (x + y) % 2 ? colors['tile-b'] : colors['tile-a'];
+        ctx.fillRect(x * c, y * c, c + 1, c + 1);
+      }
+    }
+
+    // food: apple with a leaf
+    var fx = (food.x + 0.5) * c;
+    var fy = (food.y + 0.55) * c;
+    ctx.fillStyle = colors['food'];
+    ctx.beginPath();
+    ctx.arc(fx, fy, c * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colors['leaf'];
+    ctx.beginPath();
+    ctx.ellipse(fx + c * 0.12, fy - c * 0.34, c * 0.13, c * 0.07, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // snake body
+    var w = c * 0.84;
+    var pad = (c - w) / 2;
+    var i;
+    ctx.fillStyle = colors['snake'];
+    for (i = snake.length - 1; i >= 0; i--) {
+      var s = snake[i];
+      rr(s.x * c + pad, s.y * c + pad, w, w, c * 0.28);
+      if (i < snake.length - 1) {
+        var t = snake[i + 1];
+        var ddx = Math.abs(s.x - t.x);
+        var ddy = Math.abs(s.y - t.y);
+        if (ddx + ddy === 1) {
+          var ax = (s.x + 0.5) * c, ay = (s.y + 0.5) * c;
+          var bx = (t.x + 0.5) * c, by = (t.y + 0.5) * c;
+          if (ddx === 1) ctx.fillRect(Math.min(ax, bx), ay - w / 2, Math.abs(ax - bx), w);
+          else ctx.fillRect(ax - w / 2, Math.min(ay, by), w, Math.abs(ay - by));
+        }
+      }
+    }
+
+    // head and eyes
+    var h = snake[0];
+    ctx.fillStyle = colors['snake-head'];
+    rr(h.x * c + pad, h.y * c + pad, w, w, c * 0.3);
+    var hx = (h.x + 0.5) * c;
+    var hy = (h.y + 0.5) * c;
+    var fwd = c * 0.14;
+    var side = c * 0.17;
+    var px = -dir.y, py = dir.x;
+    ctx.fillStyle = colors['on-accent'];
+    [-1, 1].forEach(function (sg) {
+      ctx.beginPath();
+      ctx.arc(hx + dir.x * fwd + px * side * sg, hy + dir.y * fwd + py * side * sg, c * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function loop(now) {
+    if (state === 'running') {
+      acc += now - lastTime;
+      lastTime = now;
+      var iv = interval();
+      var guard = 0;
+      while (acc >= iv && state === 'running' && guard < 5) {
+        acc -= iv;
+        step();
+        guard++;
+      }
+      if (guard === 5) acc = 0;
+    }
+    if (dirty) { draw(); dirty = false; }
+    requestAnimationFrame(loop);
+  }
+
+  /* Input */
+  window.addEventListener('keydown', function (e) {
+    var k = e.key;
+    var map = {
+      ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
+      ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
+      ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
+      ArrowRight: [1, 0], d: [1, 0], D: [1, 0]
+    };
+    if (map[k]) {
+      e.preventDefault();
+      turn(map[k][0], map[k][1]);
+    } else if (k === ' ' || k === 'Spacebar') {
+      if (e.target && e.target.tagName === 'BUTTON') return;
+      e.preventDefault();
+      if (state === 'running') pause();
+      else if (state === 'paused') resume();
+      else if (state === 'ready') start();
+    } else if (k === 'r' || k === 'R') {
+      reset();
+    }
+  });
+
+  var sx = 0, sy = 0, tracking = false;
+  wrap.addEventListener('pointerdown', function (e) {
+    if (e.target === ovBtn) return;
+    sx = e.clientX; sy = e.clientY; tracking = true;
+  });
+  wrap.addEventListener('pointermove', function (e) {
+    if (!tracking) return;
+    var dx = e.clientX - sx;
+    var dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 1 : -1, 0);
+    else turn(0, dy > 0 ? 1 : -1);
+    sx = e.clientX; sy = e.clientY;
+  });
+  function endTrack() { tracking = false; }
+  wrap.addEventListener('pointerup', endTrack);
+  wrap.addEventListener('pointercancel', endTrack);
+  wrap.addEventListener('pointerleave', endTrack);
+
+  document.querySelectorAll('.dpad button').forEach(function (b) {
+    b.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      var d = b.getAttribute('data-d');
+      if (d === 'up') turn(0, -1);
+      else if (d === 'down') turn(0, 1);
+      else if (d === 'left') turn(-1, 0);
+      else turn(1, 0);
+    });
+  });
+
+  ovBtn.addEventListener('click', function () {
+    ovBtn.blur();
+    if (state === 'ready') start();
+    else if (state === 'paused') resume();
+    else if (state === 'over') { reset(); start(); }
+  });
+  pauseBtn.addEventListener('click', function () {
+    pauseBtn.blur();
+    if (state === 'running') pause();
+    else if (state === 'paused') resume();
+  });
+  wallBtn.addEventListener('click', function () {
+    wallBtn.blur();
+    walls = !walls;
+    wallBtn.textContent = walls ? 'බිත්ති: ඇත' : 'බිත්ති: නැත';
+    if (state === 'running') pause();
+    best = loadBest();
+    bestEl.textContent = String(best);
+    if (state === 'ready' || state === 'over') reset();
+  });
+  soundBtn.addEventListener('click', function () {
+    soundBtn.blur();
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? 'ශබ්දය: ඇත' : 'ශබ්දය: නැත';
+    if (soundOn) initAudio();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pause();
+  });
+
+  fit();
+  reset();
+  requestAnimationFrame(function (t) { lastTime = t; loop(t); });
+})();
+</script>
